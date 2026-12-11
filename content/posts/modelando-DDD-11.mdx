@@ -115,7 +115,7 @@ public interface IUnitOfWork
 
 En Infrastructure:
 
-```
+```csharp
 using AcSoft.Application.Abstractions.Persistence;
 
 namespace AcSoft.Infrastructure.Persistence;
@@ -137,7 +137,7 @@ El repositorio agrega o recupera entidades; el `UnitOfWork` confirma los cambios
 
 En `AcSoft.Infrastructure.DependencyInjection`, agrega los registros:
 
-```
+```csharp
 services.AddScoped<IWorkOrderRepository, WorkOrderRepository>();
 
 services.AddScoped<IUnitOfWork, UnitOfWork>();
@@ -145,7 +145,7 @@ services.AddScoped<IUnitOfWork, UnitOfWork>();
 
 Por ejemplo, tu método `AddInfrastructure()` podría tener esta estructura:
 
-```
+```csharp
 public static IServiceCollection AddInfrastructure(
     this IServiceCollection services,
     IConfiguration configuration)
@@ -165,7 +165,7 @@ public static IServiceCollection AddInfrastructure(
 
 Asegúrate de tener los `using` correspondientes:
 
-```
+```csharp
 using AcSoft.Application.Abstractions.Persistence;
 using AcSoft.Infrastructure.Persistence;
 using AcSoft.Infrastructure.Persistence.Repositories;
@@ -180,7 +180,7 @@ Para probarlo, supongamos que ya tienes un `ActividadCatalogo` guardado en Postg
 
 En Application puedes crear un caso de uso que reciba el identificador del catálogo:
 
-```
+```csharp
 public sealed class CreateWorkOrderHandler(
     IWorkOrderRepository workOrderRepository,
     IActividadCatalogoRepository actividadCatalogoRepository,
@@ -227,7 +227,7 @@ Ahora viene la prueba más importante: recuperar la orden desde PostgreSQL.
 
 Podemos hacerlo desde otro caso de uso:
 
-```
+```csharp
 public sealed class GetWorkOrderHandler(
     IWorkOrderRepository repository)
 {
@@ -259,7 +259,7 @@ Supongamos que la orden ya fue creada y que conocemos su `workOrderId`.
 
 Recuperamos la orden:
 
-```
+```csharp
 var workOrder = await workOrderRepository.GetByIdAsync(
     workOrderId,
     cancellationToken);
@@ -270,13 +270,13 @@ if (workOrder is null)
 
 Obtenemos la actividad:
 
-```
+```csharp
 var actividad = workOrder.Actividades.Single();
 ```
 
 Buscamos los parámetros de la instantánea:
 
-```
+```csharp
 var parametroRS = actividad.Parametros
     .Single(x => x.Nombre == "RS");
 
@@ -289,7 +289,7 @@ var parametroST = actividad.Parametros
 
 Registramos las mediciones:
 
-```
+```csharp
 actividad.RegistrarRespuesta(
     EtapaMantenimiento.Antes,
     parametroRS.ParametroRespuestaId,
@@ -308,7 +308,7 @@ actividad.RegistrarRespuesta(
 
 Y después de realizar el mantenimiento:
 
-```
+```csharp
 actividad.RegistrarRespuesta(
     EtapaMantenimiento.Despues,
     parametroRS.ParametroRespuestaId,
@@ -327,7 +327,7 @@ actividad.RegistrarRespuesta(
 
 Finalmente:
 
-```
+```csharp
 workOrder.Completar();
 
 await unitOfWork.SaveChangesAsync(cancellationToken);
@@ -335,7 +335,7 @@ await unitOfWork.SaveChangesAsync(cancellationToken);
 
 Recuerda que para que `Completar()` funcione, la orden debe estar en estado `InProgress`. Por eso, en el caso de uso de creación, debes iniciar la orden antes de guardarla:
 
-```
+```csharp
 workOrder.AgregarActividad(catalogo);
 workOrder.Iniciar();
 ```
@@ -346,7 +346,7 @@ En una aplicación real, el registro de respuestas y la finalización deberían 
 
 Cuando hayas verificado que compila el proyecto, desde la carpeta de la solución ejecuta:
 
-```
+```bash
 dotnet ef migrations add AddWorkOrderActivitySnapshots \
   --project AcSoft.Infrastructure \
   --startup-project AcSoft.Api \
@@ -355,7 +355,7 @@ dotnet ef migrations add AddWorkOrderActivitySnapshots \
 
 Después:
 
-```
+```bash
 dotnet ef database update \
   --project AcSoft.Infrastructure \
   --startup-project AcSoft.Api
@@ -363,8 +363,8 @@ dotnet ef database update \
 
 Si no tienes instalado `dotnet-ef`:
 
-```
-dotnet tool install --global dotnet-ef --version 10.0.4
+```bash
+dotnet tool install --global dotnet-ef --version 10.0.15
 ```
 
 Utiliza la misma versión de EF Core que tienes instalada en tus proyectos.

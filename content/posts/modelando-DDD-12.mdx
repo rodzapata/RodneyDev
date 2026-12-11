@@ -65,7 +65,7 @@ AcSoft.Domain.Tests
     └── WorkOrderTests.cs
 ```
 
-```
+```csharp
 using AcSoft.Domain.Entities;
 using AcSoft.Domain.Enums;
 
@@ -109,7 +109,7 @@ Que una orden nueva:
 
 Agrega a `WorkOrderTests`:
 
-```
+```csharp
 [Fact]
 public void Iniciar_ShouldFail_WhenWorkOrderHasNoActivities()
 {
@@ -132,7 +132,7 @@ public void Iniciar_ShouldFail_WhenWorkOrderHasNoActivities()
 
 Agrega el namespace:
 
-```
+```csharp
 using AcSoft.Domain.Exceptions;
 ```
 
@@ -140,7 +140,7 @@ Esta prueba comprueba que la regla está protegida por el dominio, no solamente 
 
 # **4. Tercera prueba: impedir completar una orden incompleta**
 
-```
+```csharp
 [Fact]
 public void Completar_ShouldFail_WhenWorkOrderIsPending()
 {
@@ -167,7 +167,7 @@ Aquí verificamos que una orden pendiente no puede completarse.
 
 Desde la carpeta raíz:
 
-```
+```bash
 dotnet test
 ```
 
