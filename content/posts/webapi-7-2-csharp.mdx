@@ -159,7 +159,7 @@ Esto también aplica a claves foráneas, índices y otras convenciones de nombre
 
 Recuerda que anteriormente configuramos este índice en `WorkOrderAssignmentConfiguration`:
 
-```
+```csharp
 builder.HasIndex(x => x.WorkOrderId)
     .IsUnique()
     .HasFilter("\"UnassignedAt\" IS NULL");
@@ -167,7 +167,7 @@ builder.HasIndex(x => x.WorkOrderId)
 
 Al aplicar `snake_case`, debes cambiarlo a:
 
-```
+```csharp
 builder.HasIndex(x => x.WorkOrderId)
     .IsUnique()
     .HasFilter("\"unassigned_at\" IS NULL");
@@ -186,7 +186,7 @@ Como todavía estamos preparando la primera migración y no hemos aplicado las t
 
 Si `InitialCreate` ya existe y todavía no se ha aplicado, puedes eliminarla con:
 
-```
+```bash
 dotnet ef migrations remove `
     --project .\AcSoft.Infrastructure `
     --startup-project .\AcSoft.Api `
@@ -211,13 +211,13 @@ Por tanto, debemos cambiar su ubicación.
 
 En `OnModelCreating`, elimina esta línea:
 
-```
+```csharp
 modelBuilder.UseSnakeCaseNamingConvention();
 ```
 
 Tu método debe quedar así:
 
-```
+```csharp
 protected override void OnModelCreating(ModelBuilder modelBuilder)
 {
     base.OnModelCreating(modelBuilder);
@@ -235,7 +235,7 @@ Busca tu método `AddInfrastructure()` en `AcSoft.Infrastructure`.
 
 Probablemente tienes algo parecido a esto:
 
-```
+```csharp
 services.AddDbContext<AcDbContext>(options =>
     options.UseNpgsql(
         configuration.GetConnectionString("AcSoftConnection")));
@@ -243,7 +243,7 @@ services.AddDbContext<AcDbContext>(options =>
 
 Cámbialo por:
 
-```
+```csharp
 services.AddDbContext<AcDbContext>(options =>
     options
         .UseNpgsql(
@@ -268,7 +268,7 @@ Por eso `UseSnakeCaseNamingConvention()` debe estar en `AddDbContext()`.
 
 Tu código C# seguirá utilizando PascalCase:
 
-```
+```csharp
 public Guid CustomerId { get; private set; }
 
 public DateTimeOffset AssignedAt { get; private set; }
@@ -283,3 +283,5 @@ assigned_at
 
 **Siguiente paso:** compárteme tu método `AddInfrastructure()` para revisar la configuración completa antes de volver a generar `InitialCreate`. Así evitamos introducir cambios innecesarios en tu arquitectura.
 
+
+paso a paso con [webapi parte 7-3 AddInfrastructure()](/blog/webapi-7-3-csharp)

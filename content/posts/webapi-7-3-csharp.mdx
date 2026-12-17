@@ -1,0 +1,690 @@
+---
+title: "Crear webapi Parte 7-3  AddInfrastructure()."
+date: "2026-12-15"
+description: "Crear webapi Parte 7-3  AddInfrastructure()."
+slug: "webapi-7-3-csharp"
+category: "clean Arquitecture"
+tags: ["netcore", "csharp", "backend","Acsoft"]
+published: true
+featured: true
+---
+
+Perfecto. Continuemos con la configuración de `snake_case` y la regeneración de nuestra primera migración de ACSoft.
+
+## **Paso 1. Verificar AddInfrastructure()**
+
+En `AcSoft.Infrastructure`, busca tu método `AddInfrastructure()`.
+
+La configuración del contexto debe tener esta estructura:
+
+```csharp
+services.AddDbContext<AcDbContext>(options =>
+    options
+        .UseNpgsql(
+            configuration.GetConnectionString("AcSoftConnection"))
+        .UseSnakeCaseNamingConvention());
+```
+
+Necesitas estos `using`:
+
+```csharp
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+```
+
+Y el paquete `EFCore.NamingConventions` instalado en `AcSoft.Infrastructure`.
+
+## **Paso 2. Revisar el índice filtrado**
+
+En `WorkOrderAssignmentConfiguration.cs`, verifica que tengas:
+
+```csharp
+builder.HasIndex(x => x.WorkOrderId)
+    .IsUnique()
+    .HasFilter("\"unassigned_at\" IS NULL");
+```
+
+Esto es importante porque ahora PostgreSQL utilizará `unassigned_at` en lugar de `UnassignedAt`.
+
+## **Paso 3. Compilar**
+
+Desde la raíz de la solución:
+
+```bash
+dotnet build
+```
+
+## **Paso 4. Regenerar InitialCreate**
+
+Si la migración anterior existe y todavía no se ha aplicado:
+
+```bash
+dotnet ef migrations remove `
+    --project .\AcSoft.Infrastructure `
+    --startup-project .\AcSoft.Api `
+    --context AcDbContext
+```
+
+Después:
+
+```bash
+dotnet ef migrations add InitialCreate `
+    --project .\AcSoft.Infrastructure `
+    --startup-project .\AcSoft.Api `
+    --output-dir Persistence\Migrations `
+    --context AcDbContext
+```
+
+## **Paso 5. Generar el SQL**
+
+```bash
+dotnet ef migrations script `
+    --project .\AcSoft.Infrastructure `
+    --startup-project .\AcSoft.Api `
+    --context AcDbContext `
+    --output .\InitialCreate.sql
+```
+
+No ejecutes todavía `database update`.
+
+**Quiero revisar algo antes de continuar:** compárteme tu método `AddInfrastructure()` actualizado y el contenido de `WorkOrderAssignmentConfiguration.cs`.
+
+Así verificamos que la convención `snake_case` esté aplicada correctamente y que el índice filtrado no tenga problemas antes de crear las tablas en PostgreSQL.
+
+> los nombres de las columnas estan en `snake_case` , pero el nombre de las tablas no
+
+Eso indica que la convención `snake_case` está funcionando para las propiedades, pero los nombres de las tablas están siendo definidos explícitamente en tus configuraciones.
+
+Por ejemplo, seguramente tienes algo así en `WorkOrderConfiguration.cs`:
+
+```csharp
+builder.ToTable("WorkOrders");
+```
+
+Cuando utilizas `ToTable()` con un nombre explícito, EF Core respeta ese nombre y no lo transforma automáticamente.
+
+## **1. Qué debes cambiar**
+
+Debes revisar tus configuraciones y cambiar los nombres de las tablas a `snake_case`.
+
+Por ejemplo:
+
+| Configuración             | Nombre actual                | Nombre deseado                  |
+| ------------------------- | ---------------------------- | ------------------------------- |
+| WorkOrder                 | `WorkOrders`                 | `work_orders`                   |
+| WorkOrderAssignment       | `WorkOrderAssignments`       | `work_order_assignments`        |
+| WorkOrderActivity         | `WorkOrderActivities`        | `work_order_activities`         |
+| WorkOrderActivityQuestion | `WorkOrderActivityQuestions` | `work_order_activity_questions` |
+| ActivityAnswer            | `ActivityAnswers`            | `activity_answers`              |
+| MaintenancePlan           | `MaintenancePlans`           | `maintenance_plans`             |
+| Activity                  | `Activities`                 | `activities`                    |
+| Question                  | `Questions`                  | `questions`                     |
+
+## **2. Ejemplo de corrección**
+
+En `WorkOrderConfiguration.cs`, cambia:
+
+```csharp
+builder.ToTable("WorkOrders");
+```
+
+Por:
+
+```csharp
+builder.ToTable("work_orders");
+```
+
+En `WorkOrderAssignmentConfiguration.cs`:
+
+```csharp
+builder.ToTable("work_order_assignments");
+```
+
+Haz lo mismo en las demás configuraciones.
+
+**No necesitas cambiar las propiedades C#**, ni las relaciones, ni las claves foráneas.
+
+## **3. Mi recomendación**
+
+Como estamos utilizando una convención automática para las columnas y nombres explícitos para las tablas, podemos mantener este criterio:
+
+- C#: PascalCase.
+- PostgreSQL: snake_case.
+- Tablas: nombres explícitos en `snake_case`.
+- Columnas: conversión automática mediante `UseSnakeCaseNamingConvention()`.
+
+## **4. Después de corregir los nombres**
+
+Como todavía no hemos aplicado la migración, elimina la actual:
+
+```bash
+dotnet ef migrations remove `
+    --project .\AcSoft.Infrastructure `
+    --startup-project .\AcSoft.Api `
+    --context AcDbContext
+```
+
+Y vuelve a crearla:
+
+```bash
+dotnet ef migrations add InitialCreate `
+    --project .\AcSoft.Infrastructure `
+    --startup-project .\AcSoft.Api `
+    --output-dir Persistence\Migrations `
+    --context AcDbContext
+```
+
+**Una precisión:** antes de modificar todas las configuraciones, compárteme una de ellas, por ejemplo `WorkOrderConfiguration.cs`. Revisamos juntos el resultado y luego aplicamos el mismo criterio a las demás.
+
+
+He revisado el SQL generado para InitialCreate. En general, la estructura está bastante bien: los nombres de las tablas están en snake_case, las columnas convencionales también y las relaciones principales están creadas.
+
+Sin embargo, encontré tres detalles que debemos corregir antes de ejecutar la migración en PostgreSQL.
+1. Columnas que todavía están en PascalCase
+En activity_answers aparecen:
+"AnswerType"
+"AnswerStatus"
+"NumericValue"
+"TextValue"
+
+
+Y en AnswerMeasurements:
+"AnswerMeasurements"
+"MeasurementType"
+"MeasuredValue"
+
+
+Esto ocurre porque en ActivityAnswerConfiguration utilizamos HasColumnName() para asignar explícitamente esos nombres. La convención automática no modifica los nombres que se establecen explícitamente.
+
+En ActivityAnswerConfiguration.cs, cambia:
+```csharp
+answer.Property(x => x.Type)
+    .HasColumnName("AnswerType");
+
+answer.Property(x => x.Status)
+    .HasColumnName("AnswerStatus");
+
+answer.Property(x => x.NumericValue)
+    .HasColumnName("NumericValue");
+
+answer.Property(x => x.TextValue)
+    .HasColumnName("TextValue");
+```
+
+Por:
+```csharp
+answer.Property(x => x.Type)
+    .HasColumnName("answer_type");
+
+answer.Property(x => x.Status)
+    .HasColumnName("answer_status");
+
+answer.Property(x => x.NumericValue)
+    .HasColumnName("numeric_value");
+
+answer.Property(x => x.TextValue)
+    .HasColumnName("text_value");
+
+```
+Y dentro de OwnsMany:
+```csharp
+measurement.ToTable("answer_measurements");
+
+measurement.OwnsOne(x => x.Value, value =>
+{
+    value.Property(x => x.Type)
+        .HasColumnName("measurement_type");
+
+    value.Property(x => x.Value)
+        .HasColumnName("measured_value");
+});
+```
+
+2. Corregir el nombre de la tabla de mediciones
+Actualmente el SQL genera:
+CREATE TABLE "AnswerMeasurements"
+
+
+Queremos:
+CREATE TABLE answer_measurements
+
+
+El cambio anterior en measurement.ToTable() corrige esto.
+3. Corregir la relación de ActivityAnswer
+Encontré otro detalle importante:
+work_order_activity_id uuid
+
+
+La columna permite NULL, pero una respuesta debería pertenecer obligatoriamente a una actividad de orden de trabajo.
+
+```csharp
+En WorkOrderActivityConfiguration.cs, busca la relación:
+builder.HasMany(x => x.Answers)
+    .WithOne()
+    .HasForeignKey("WorkOrderActivityId")
+    .OnDelete(DeleteBehavior.Cascade);
+
+```
+
+Cámbiala por:
+
+```csharp
+builder.HasMany(x => x.Answers)
+    .WithOne()
+    .HasForeignKey("WorkOrderActivityId")
+    .IsRequired()
+    .OnDelete(DeleteBehavior.Cascade);
+
+```
+
+Así PostgreSQL generará work_order_activity_id como NOT NULL.
+4. Otros aspectos que revisé
+Estos elementos están correctos:
+Elemento	Resultado
+Tablas principales	Correcto
+Columnas convencionales	Correcto
+Claves primarias UUID	Correcto
+Relaciones con cascada y restricción	Correcto
+Índice único de asignación activa	Correcto
+Índices de secuencia de actividades	Correcto
+Columnas de respuestas y mediciones	Corregir
+Una observación adicional: no aparecen claves foráneas para customer_id, equipment_id ni technician_id. Si todavía no tienes esas entidades incorporadas al modelo EF Core, es normal por ahora; lo revisaremos cuando configuremos esos agregados.
+5. Regenerar la migración
+Después de aplicar los cambios:
+
+Primero elimina la migración actual:
+
+```bash
+dotnet ef migrations remove `
+    --project .\AcSoft.Infrastructure `
+    --startup-project .\AcSoft.Api `
+    --context AcDbContext
+
+```
+
+Luego créala nuevamente:
+
+```bash
+dotnet ef migrations add InitialCreate `
+    --project .\AcSoft.Infrastructure `
+    --startup-project .\AcSoft.Api `
+    --output-dir Persistence\Migrations `
+    --context AcDbContext
+
+```
+
+Genera el SQL:
+```bash
+dotnet ef migrations script `
+    --project .\AcSoft.Infrastructure `
+    --startup-project .\AcSoft.Api `
+    --context AcDbContext `
+    --output .\InitialCreate.sql
+
+```
+Todavía no ejecutes database update.
+
+Compárteme nuevamente las secciones activity_answers, answer_measurements y sus relaciones. Verificaremos que las columnas estén en snake_case y que work_order_activity_id sea obligatorio. Después podremos crear las tablas en PostgreSQL.
+
+
+¡Excelente! Esta nueva versión del SQL está mucho mejor. Revisé los cambios respecto a la anterior y **las tres correcciones que habíamos identificado ya están aplicadas correctamente**.
+
+## **1. Verificación de los cambios**
+
+**Columnas de&#x20;**`activity_answers`
+
+Correcto
+
+Ahora tienes:
+
+- `answer_type`
+- `answer_status`
+- `numeric_value`
+- `text_value`
+
+**Tabla&#x20;**`answer_measurements`
+
+Correcto
+
+Los nombres están en `snake_case`:
+
+- `answer_measurements`
+- `measurement_type`
+- `measured_value`
+
+**Relación entre respuestas y actividades**
+
+Correcto
+
+```csharp
+work_order_activity_id uuid NOT NULL
+```
+
+Esto garantiza que una respuesta no pueda existir sin pertenecer a una actividad de una orden de trabajo.
+
+## **2. Otras verificaciones importantes**
+
+También encuentro correctos estos elementos:
+
+- `ON DELETE CASCADE` para eliminar respuestas y mediciones cuando corresponda eliminar su entidad propietaria.
+- `ON DELETE RESTRICT` para impedir eliminar actividades o preguntas del catálogo que estén siendo utilizadas.
+- Índice único para evitar repetir una actividad en la misma orden, momento y secuencia.
+- Índice único filtrado para impedir que una orden tenga más de una asignación activa.
+- Claves primarias UUID para las entidades principales.
+
+El índice de asignaciones está especialmente bien configurado:
+
+```sql
+CREATE UNIQUE INDEX ix_work_order_assignments_work_order_id
+ON work_order_assignments (work_order_id)
+WHERE "unassigned_at" IS NULL;
+```
+
+## **3. ¿Podemos aplicar la migración?**
+
+SQL aprobado para continuar
+
+No encuentro errores estructurales evidentes en el SQL compartido. Las relaciones y convenciones de nombres están coherentes con lo que hemos configurado.
+
+Antes de ejecutarla, confirma que estás apuntando a la base de datos `acsoft` correcta.
+
+Si es así, ejecuta desde la raíz de la solución:
+
+```bash
+dotnet ef database update `
+    --project .\AcSoft.Infrastructure `
+    --startup-project .\AcSoft.Api `
+    --context AcDbContext
+```
+
+Después verifica en PostgreSQL que se hayan creado las tablas y que exista el registro de la migración `20261215155513_InitialCreate` en `__EFMigrationsHistory`.
+
+**Siguiente paso:** cuando ejecutes el comando, compárteme el resultado. Revisaremos que la base de datos haya quedado correctamente creada antes de continuar con los repositorios y el `UnitOfWork`.
+
+¡Perfecto! **La migración se aplicó correctamente en PostgreSQL.**&#x20;
+
+Completada
+
+
+
+Aunque al principio aparece un error al consultar `__EFMigrationsHistory`, no es un fallo de la migración. EF Core intentó consultar una tabla que todavía no existía; después la creó y continuó normalmente.
+
+### **1. Resultado de la migración**
+
+Según el registro que compartiste:
+
+- Compilación: correcta.
+- Creación de tablas: correcta.
+- Creación de claves primarias y foráneas: correcta.
+- Creación de índices: correcta.
+- Índice único filtrado de asignaciones: correcto.
+- Registro de la migración en `__EFMigrationsHistory`: correcto.
+- Transacción: finalizada.
+
+La migración aplicada fue:
+
+```
+20261216195505_InitialCreate
+```
+
+Y utilizó EF Core `10.0.15`.
+
+### **2. Verificación adicional en PostgreSQL**
+
+Ahora puedes ejecutar esta consulta en pgAdmin o DBeaver:
+
+```sql
+SELECT
+    table_name
+FROM information_schema.tables
+WHERE table_schema = 'public'
+  AND table_type = 'BASE TABLE'
+ORDER BY table_name;
+```
+
+Deberías encontrar las tablas de AcSoft y `__EFMigrationsHistory`.
+
+Para verificar la migración:
+
+```sql
+SELECT migration_id, product_version
+FROM "__EFMigrationsHistory";
+```
+
+### **3. ¿Qué sigue?**
+
+Ya tenemos una primera versión de la estructura de persistencia creada.
+
+Mi recomendación es avanzar con el siguiente paso: **revisar y completar los registros de dependencias de Infrastructure**, asegurándonos de que `AcDbContext`, los repositorios y `IUnitOfWork` estén correctamente registrados en el contenedor de inyección de dependencias.
+
+Antes de avanzar, ¿ya tienes implementados los repositorios `WorkOrderRepository` y `WorkSessionRepository`, o todavía estamos pendientes de crearlos?
+
+Perfecto. Ya tienes implementados cuatro componentes de persistencia:
+1. WorkOrderRepository
+2. UnitOfWork
+3. ActivityRepository
+4. MaintenancePlanRepository
+La estructura es correcta para continuar con DDD y Clean Architecture. Antes de registrar las dependencias, quiero revisar algunos detalles para evitar problemas cuando empecemos a consultar y guardar órdenes de trabajo.
+1. Revisión de WorkOrderRepository
+Tu método AddAsync está bien:
+
+```csharp
+public async Task AddAsync(
+    WorkOrder workOrder,
+    CancellationToken cancellationToken = default)
+{
+    await _context.WorkOrders.AddAsync(
+        workOrder,
+        cancellationToken);
+}
+```
+
+También está bien que GetByIdAsync no cargue las relaciones cuando solamente necesitas consultar la entidad principal.
+
+Hay un detalle importante en GetByIdWithDetailsAsync:
+
+```csharp
+return await _context.WorkOrders
+    .AsSplitQuery()
+    .Include(x => x.Activities)
+        .ThenInclude(x => x.Questions)
+    .Include(x => x.Activities)
+        .ThenInclude(x => x.Answers)
+    .FirstOrDefaultAsync(
+        x => x.Id == id,
+        cancellationToken);
+```
+
+Me parece correcto utilizar AsSplitQuery() porque estás cargando varias colecciones relacionadas y así evitas multiplicar innecesariamente las filas del resultado SQL.
+
+Sin embargo, hay algo que debemos comprobar: que Questions y Answers estén correctamente mapeadas en EF Core y que ambas colecciones utilicen sus respectivos campos privados (_questions y _answers, si esos son los nombres reales).
+Mi recomendación
+Si este método pretende recuperar el agregado completo WorkOrder, también debes incluir las asignaciones:
+
+```csharp
+return await _context.WorkOrders
+    .AsSplitQuery()
+    .Include(x => x.Activities)
+        .ThenInclude(x => x.Questions)
+    .Include(x => x.Activities)
+        .ThenInclude(x => x.Answers)
+    .Include(x => x.Assignments)
+    .FirstOrDefaultAsync(
+        x => x.Id == id,
+        cancellationToken);
+```
+
+Esto es importante porque tu dominio utiliza _assignments para conocer el técnico actualmente asignado.
+2. Revisión de UnitOfWork
+Tu implementación está correcta:
+
+```csharp
+public Task<int> SaveChangesAsync(
+    CancellationToken cancellationToken = default)
+{
+    return _context.SaveChangesAsync(cancellationToken);
+}
+```
+
+No necesitas agregar métodos Commit o Save adicionales. Por ahora, SaveChangesAsync es suficiente.
+
+Recuerda que los repositorios no deben ejecutar SaveChangesAsync individualmente. La responsabilidad de guardar los cambios corresponde al UnitOfWork.
+3. Revisión de ActivityRepository
+Está bien utilizar:
+.AsNoTracking()
+
+
+Tu consulta recupera una actividad con sus preguntas y las definiciones del catálogo:
+```csharp
+.Include(x => x.Questions)
+    .ThenInclude(x => x.Question)
+
+```
+
+Esto tiene sentido porque utilizas esa información para construir las preguntas de la actividad dentro de una orden de trabajo.
+
+Como no estás modificando la actividad del catálogo, AsNoTracking() es apropiado.
+4. Revisión de MaintenancePlanRepository
+También está correcto:
+
+```csharp
+return await _context.MaintenancePlans
+    .AsNoTracking()
+    .Include(x => x.Activities)
+    .FirstOrDefaultAsync(
+        x => x.Id == id,
+        cancellationToken);
+
+```
+
+La consulta carga el plan y sus actividades para poder generar una orden de trabajo a partir de una plantilla.
+
+Al igual que con ActivityRepository, no necesitas seguimiento de cambios si solamente estás leyendo el plan para construir una nueva orden.
+5. Estado actual de Infrastructure
+Componente	Estado
+WorkOrderRepository	Implementado
+UnitOfWork	Implementado
+ActivityRepository	Implementado
+MaintenancePlanRepository	Implementado
+WorkSessionRepository	Pendiente de revisar
+Registro de dependencias	Pendiente de verificar
+Mi propuesta es no crear más clases todavía. Primero terminemos de revisar las que ya tienes.
+
+Compárteme ahora el código de IWorkSessionRepository y IWorkSession (si existe), junto con tu Infrastructure.DependencyInjection.cs. Así revisamos qué falta y dejamos correctamente configurada la inyección de dependencias.
+
+
+Gracias. Ahora sí podemos implementar `WorkSessionRepository` con la información real de tu dominio y del caso de uso.
+
+He revisado ambas clases. La lógica de `StartWorkSessionHandler` está bien encaminada: verifica que la orden exista, comprueba la asignación del técnico, evita que tenga otra sesión activa y finalmente registra la nueva sesión.
+
+Hay un punto importante que debemos conservar: **la sesión activa se determina por&#x20;**`EndedAt == null`, no por un estado adicional. Tu propiedad `IsActive` ya expresa esa regla.
+
+## **1. Implementación de WorkSessionRepository**
+
+Crea el archivo:
+
+`AcSoft.Infrastructure/Persistence/Repositories/WorkSessionRepository.cs`
+
+Con este contenido:
+
+```csharp
+
+using AcSoft.Application.Abstractions.Persistence;
+using AcSoft.Domain.Entities;
+using Microsoft.EntityFrameworkCore;
+
+namespace AcSoft.Infrastructure.Persistence.Repositories;
+
+public sealed class WorkSessionRepository : IWorkSessionRepository
+{
+    private readonly AcDbContext _context;
+
+    public WorkSessionRepository(AcDbContext context)
+    {
+        _context = context;
+    }
+
+    public async Task<WorkSession?> GetActiveByTechnicianAsync(
+        Guid technicianId,
+        CancellationToken cancellationToken)
+    {
+        return await _context.WorkSessions
+            .FirstOrDefaultAsync(
+                x => x.TechnicianId == technicianId &&
+                     x.EndedAt == null,
+                cancellationToken);
+    }
+
+    public async Task AddAsync(
+        WorkSession workSession,
+        CancellationToken cancellationToken)
+    {
+        await _context.WorkSessions.AddAsync(
+            workSession,
+            cancellationToken);
+    }
+}
+
+```
+
+### **¿Por qué no utilizamos&#x20;**`AsNoTracking()`**?**
+
+Porque esta consulta puede servir posteriormente para recuperar una sesión activa, finalizarla mediante `End()` y guardar los cambios con `UnitOfWork`.
+
+Al mantener el seguimiento de EF Core, no necesitas adjuntar nuevamente la entidad para actualizarla.
+
+## **2. Agregar WorkSessions a AcDbContext**
+
+Verifica que tengas esta propiedad:
+
+```csharp
+public DbSet<WorkSession> WorkSessions => Set<WorkSession>();
+```
+
+Si no existe, agrégala junto a los demás `DbSet`.
+
+## **3. Registrar el repositorio**
+
+En `DependencyInjection.cs`, agrega:
+
+```csharp
+services.AddScoped<IWorkSessionRepository, WorkSessionRepository>();
+```
+
+La sección de registros quedaría así:
+
+```csharp
+services.AddScoped<IMaintenancePlanRepository, MaintenancePlanRepository>();
+services.AddScoped<IActivityRepository, ActivityRepository>();
+services.AddScoped<IWorkOrderRepository, WorkOrderRepository>();
+services.AddScoped<IWorkSessionRepository, WorkSessionRepository>();
+services.AddScoped<IUnitOfWork, UnitOfWork>();
+```
+
+## **4. Una observación importante sobre concurrencia**
+
+Tu `StartWorkSessionHandler` comprueba si el técnico ya tiene una sesión activa. Eso está bien desde la lógica de negocio.
+
+Sin embargo, imagina que dos peticiones llegan prácticamente al mismo tiempo:
+
+1. Petición A consulta y no encuentra sesión activa.
+2. Petición B consulta y tampoco encuentra sesión activa.
+3. Ambas crean una sesión.
+
+Podrías terminar con dos sesiones activas para el mismo técnico.
+
+Más adelante debemos proteger esta regla también en PostgreSQL mediante un índice único filtrado por `technician_id` cuando `ended_at IS NULL`, similar al que ya utilizaste para las asignaciones de técnicos.
+
+**Por ahora no modifiques la migración existente.**
+
+## **Siguiente paso**
+
+Antes de continuar, compárteme tu `WorkSessionConfiguration.cs` si ya lo tienes.
+
+Quiero revisar especialmente cómo EF Core está mapeando `StartedAt`, `EndedAt`, `Type` y `WaitingReason`, y después podremos comprobar que la persistencia de sesiones esté completa.
+
+> ahun no tengo WorkSessionConfiguration.cs
+
+
+paso a paso con [webapi parte 7-4 crear WorkSessionConfiguration.cs](/blog/webapi-7-4-csharp)

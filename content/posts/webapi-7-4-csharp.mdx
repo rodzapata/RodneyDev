@@ -1,0 +1,105 @@
+---
+title: "Crear webapi Parte 7-4  crear WorkSessionConfiguration.cs"
+date: "2026-12-17"
+description: "Crear webapi Parte 7-4  crear WorkSessionConfiguration.cs"
+slug: "webapi-7-4-csharp"
+category: "clean Arquitecture"
+tags: ["netcore", "csharp", "backend","Acsoft"]
+published: true
+featured: true
+---
+
+Perfecto. Ahora vamos a crear `WorkSessionConfiguration.cs` para configurar cómo EF Core guarda la entidad `WorkSession` en PostgreSQL.
+
+Como estamos utilizando DDD, vamos a mantener las propiedades encapsuladas (`private set`) y configurar explícitamente los nombres de las columnas en `snake_case`.
+
+## **1. Crear WorkSessionConfiguration.cs**
+
+Crea el archivo en:
+
+`AcSoft.Infrastructure/Persistence/Configurations/WorkSessionConfiguration.cs`
+
+Utiliza este código:
+
+```csharp
+
+using AcSoft.Domain.Entities;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Metadata.Builders;
+
+namespace AcSoft.Infrastructure.Persistence.Configurations;
+
+public sealed class WorkSessionConfiguration
+    : IEntityTypeConfiguration<WorkSession>
+{
+    public void Configure(EntityTypeBuilder<WorkSession> builder)
+    {
+        builder.ToTable("work_sessions");
+
+        builder.HasKey(x => x.Id);
+
+        builder.Property(x => x.TechnicianId)
+            .IsRequired();
+
+        builder.Property(x => x.WorkOrderId)
+            .IsRequired();
+
+        builder.Property(x => x.Type)
+            .IsRequired();
+
+        builder.Property(x => x.WaitingReason);
+
+        builder.Property(x => x.StartedAt)
+            .IsRequired();
+
+        builder.Property(x => x.EndedAt);
+
+        builder.Ignore(x => x.IsActive);
+
+        builder.Ignore(x => x.Duration);
+
+        builder.HasIndex(x => x.TechnicianId)
+            .HasFilter("\"ended_at\" IS NULL")
+            .IsUnique();
+    }
+}
+
+```
+
+## **2. ¿Qué estamos configurando?**
+
+| Propiedad       | Configuración  |
+| --------------- | -------------- |
+| `Id`            | Clave primaria |
+| `TechnicianId`  | Obligatoria    |
+| `WorkOrderId`   | Obligatoria    |
+| `Type`          | Obligatoria    |
+| `WaitingReason` | Opcional       |
+| `StartedAt`     | Obligatoria    |
+| `EndedAt`       | Opcional       |
+| `IsActive`      | No se almacena |
+| `Duration`      | No se almacena |
+
+`IsActive` y `Duration` son propiedades calculadas. EF Core no necesita almacenarlas porque puede obtenerlas de `EndedAt` y `StartedAt`.
+
+### **3. Índice único para sesiones activas**
+
+Esta parte es especialmente importante:
+
+```csharp
+builder.HasIndex(x => x.TechnicianId)
+    .HasFilter("\"ended_at\" IS NULL")
+    .IsUnique();
+```
+
+Garantiza en PostgreSQL que un técnico no pueda tener dos sesiones activas simultáneamente.
+
+Es una protección adicional a la validación que ya tienes en `StartWorkSessionHandler`.
+
+## **4. Todavía no ejecutes la migración**
+
+Primero crea el archivo y compárteme tu código.
+
+Después revisaremos si necesitamos alguna configuración adicional de relaciones con `WorkOrder` o `Technician`, antes de generar la migración `AddWorkSessions`.
+
+Así evitamos tener que modificar la base de datos varias veces.
